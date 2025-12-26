@@ -1,0 +1,186 @@
+// Prisma Schema for Army Logistics & Operations Management System
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Management
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  createdMissions Mission[]
+  notifications   Notification[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  COMMANDER
+  OFFICER
+  USER
+}
+
+// Inventory Management
+model Inventory {
+  id           String            @id @default(uuid())
+  itemName     String            @map("item_name")
+  category     InventoryCategory
+  quantity     Int
+  minThreshold Int               @map("min_threshold")
+  location     String
+  lastUpdated  DateTime          @default(now()) @map("last_updated")
+
+  // Relations
+  allocations EquipmentAllocation[]
+
+  @@map("inventory")
+}
+
+enum InventoryCategory {
+  WEAPONS
+  VEHICLES
+  EQUIPMENT
+  MEDICAL
+}
+
+// Soldier Management
+model Soldier {
+  id                String   @id @default(uuid())
+  name              String
+  rank              String
+  unit              String
+  status            SoldierStatus
+  deploymentHistory Json     @default("[]") @map("deployment_history")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  // Relations
+  missionAssignments MissionAssignment[]
+  trainingRecords    TrainingRecord[]
+
+  @@map("soldiers")
+}
+
+enum SoldierStatus {
+  ACTIVE
+  DEPLOYED
+  ON_LEAVE
+  TRAINING
+  INACTIVE
+}
+
+// Mission Planning
+model Mission {
+  id           String        @id @default(uuid())
+  missionName  String        @map("mission_name")
+  location     String
+  objectives   String
+  durationDays Int           @map("duration_days")
+  status       MissionStatus
+  startDate    DateTime      @map("start_date")
+  endDate      DateTime?     @map("end_date")
+  createdById  String        @map("created_by")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  createdBy          User                  @relation(fields: [createdById], references: [id])
+  soldierAssignments MissionAssignment[]
+  equipmentAllocations EquipmentAllocation[]
+
+  @@map("missions")
+}
+
+enum MissionStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+// Mission-Soldier Assignment (Many-to-Many)
+model MissionAssignment {
+  id         String   @id @default(uuid())
+  missionId  String   @map("mission_id")
+  soldierId  String   @map("soldier_id")
+  role       String
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  // Relations
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  soldier Soldier @relation(fields: [soldierId], references: [id], onDelete: Cascade)
+
+  @@unique([missionId, soldierId])
+  @@map("mission_assignments")
+}
+
+// Equipment Allocation for Missions
+model EquipmentAllocation {
+  id                String   @id @default(uuid())
+  missionId         String   @map("mission_id")
+  inventoryId       String   @map("inventory_id")
+  quantityAllocated Int      @map("quantity_allocated")
+  allocatedAt       DateTime @default(now()) @map("allocated_at")
+
+  // Relations
+  mission   Mission   @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  inventory Inventory @relation(fields: [inventoryId], references: [id])
+
+  @@map("equipment_allocations")
+}
+
+// Training Records
+model TrainingRecord {
+  id             String         @id @default(uuid())
+  soldierId      String         @map("soldier_id")
+  trainingType   String         @map("training_type")
+  status         TrainingStatus
+  completionDate DateTime?      @map("completion_date")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  // Relations
+  soldier Soldier @relation(fields: [soldierId], references: [id], onDelete: Cascade)
+
+  @@map("training_records")
+}
+
+enum TrainingStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+// Notifications & Alerts
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  message   String
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+enum NotificationType {
+  LOW_INVENTORY
+  MISSION_REMINDER
+  DEPLOYMENT_UPDATE
+  TRAINING_UPDATE
+  SYSTEM
+}
